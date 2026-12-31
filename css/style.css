@@ -7,11 +7,12 @@
   --navy:        #1a2a4f;
   --navy-deep:   #0f1c3a;
   --gold:        #c9a55a;
+  --gold-ink:    #795616; /* Small text on white or cream; keep bright gold on navy. */
   --gold-soft:   #e6cf94;
   --cream:       #faf7f0;
   --paper:       #ffffff;
   --ink:         #1f2533;
-  --muted:       #6b7280;
+  --muted:       #596272;
   --line:        #ece7da;
   --shadow-sm:   0 1px 2px rgba(15, 28, 58, 0.06);
   --shadow-md:   0 6px 18px rgba(15, 28, 58, 0.08);
@@ -40,7 +41,7 @@ body {
 }
 img { max-width: 100%; display: block; }
 a { color: var(--navy); text-decoration: none; transition: color 0.2s ease; }
-a:hover { color: var(--gold); }
+a:hover { color: var(--gold-ink); }
 h1, h2, h3, h4 { font-family: var(--serif); color: var(--navy); margin: 0 0 0.6em; line-height: 1.2; }
 h1 { font-size: clamp(2rem, 4vw, 3rem); }
 h2 { font-size: clamp(1.6rem, 3vw, 2.25rem); }
@@ -155,7 +156,7 @@ p  { margin: 0 0 1em; }
    below ~1080px even with reduced padding. */
 @media (max-width: 1080px) {
   .site-header .container { position: relative; }
-  .nav-toggle { display: block; }
+  .site-header .nav-toggle { display: block; }
   .nav {
     position: absolute;
     top: 100%;
@@ -206,7 +207,7 @@ main { flex: 1; padding-bottom: 64px; }
   font-size: 0.78rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-weight: 600;
   margin-bottom: 10px;
 }
@@ -259,7 +260,7 @@ main { flex: 1; padding-bottom: 64px; }
   font-size: 0.78rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-weight: 600;
   margin-bottom: 14px;
 }
@@ -477,7 +478,7 @@ main { flex: 1; padding-bottom: 64px; }
   font-size: 0.78rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-weight: 600;
   margin-top: 2px;
 }
@@ -595,7 +596,7 @@ main { flex: 1; padding-bottom: 64px; }
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--gold-ink);
   pointer-events: none;          /* parent <a> handles the click */
 }
 .edition-card-cta .fa-book-open { font-size: 0.82em; }
@@ -752,10 +753,10 @@ main { flex: 1; padding-bottom: 64px; }
 }
 .designation-title .designation-gu {
   font-family: 'Noto Sans Gujarati', 'Shruti', sans-serif;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-size: 0.95rem;
   font-weight: 500;
-  opacity: 0.85;
+  opacity: 1;
   letter-spacing: 0;
 }
 .designation-title::after {
@@ -821,7 +822,7 @@ main { flex: 1; padding-bottom: 64px; }
   gap: 6px;
   flex-wrap: wrap;
   justify-content: center;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-weight: 600;
   font-size: 0.85rem;
   letter-spacing: 0.06em;
@@ -931,7 +932,7 @@ main { flex: 1; padding-bottom: 64px; }
   text-align: center;
 }
 .directory-card .info a { color: var(--ink); }
-.directory-card .info a:hover { color: var(--gold); }
+.directory-card .info a:hover { color: var(--gold-ink); }
 
 .empty-state {
   grid-column: 1 / -1;
@@ -967,7 +968,7 @@ main { flex: 1; padding-bottom: 64px; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: background 0.2s, color 0.2s;
+  /* Switch text and background together; fading both loses contrast. */
 }
 .event-tabs button .count {
   background: var(--cream);
@@ -1026,7 +1027,7 @@ main { flex: 1; padding-bottom: 64px; }
   min-width: 56px;
 }
 .event-date-badge .day   { font-family: var(--serif); font-size: 1.5rem; font-weight: 700; color: var(--navy); }
-.event-date-badge .month { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; color: var(--gold); margin-top: 2px; }
+.event-date-badge .month { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; color: var(--gold-ink); margin-top: 2px; }
 .event-date-badge .year  { font-size: 0.7rem; color: var(--muted); margin-top: 1px; }
 
 .event-status {
@@ -1545,7 +1546,6 @@ main { flex: 1; padding-bottom: 64px; }
   padding: 10px 22px; border-radius: 999px;
   cursor: pointer;
   display: inline-flex; align-items: center; gap: 8px;
-  transition: background 0.2s, color 0.2s;
 }
 .ad-tabs button .count {
   background: var(--cream); color: var(--navy);
@@ -1793,7 +1793,7 @@ main { flex: 1; padding-bottom: 64px; }
   font-size: 0.65rem;
   letter-spacing: 0.12em;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--gold-ink);
   margin-top: 2px;
 }
 .news-category {
@@ -1883,7 +1883,7 @@ main { flex: 1; padding-bottom: 64px; }
 .memorial-year-head {
   font-family: var(--serif);
   text-align: center;
-  color: var(--gold);
+  color: var(--gold-ink);
   font-size: 1.6rem;
   margin: 0 0 24px;
   position: relative;
@@ -2408,6 +2408,11 @@ main { flex: 1; padding-bottom: 64px; }
   /* Footer pulls icons + links closer */
   .site-footer { padding: 30px 0 16px; }
 }
+
+/* Component display rules must not reveal unavailable edition controls. */
+[data-current-link][hidden], .archive-filter-bar[hidden] { display: none; }
+/* Reserve the cover's aspect ratio while the publication date is checked. */
+.hero-cover .cover-frame[hidden] { display: block; visibility: hidden; }
 
 /* Prevent horizontal overflow on any device */
 html, body { overflow-x: hidden; }

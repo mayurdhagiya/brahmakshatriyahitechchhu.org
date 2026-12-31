@@ -46,37 +46,37 @@ const FALLBACK_PHOTO =
  * Build an <img> tag that auto-falls-back to a placeholder if the
  * real URL 404s. Use everywhere instead of writing <img> by hand.
  *
- *   safeImg('cover.jpg', 'May 2025', 'cover-img')
+ *   safeImg('./cover.jpg', 'May 2025', FALLBACK_COVER)
  *
  * @param {string} src       The intended image URL.
  * @param {string} alt       Alt text - required for accessibility/SEO.
- * @param {string} [fb]      Fallback URL (defaults to FALLBACK_COVER).
- * @param {string} [extra]   Extra HTML attrs (e.g. 'class="x"').
+ * @param {string} [fb]      FALLBACK_PHOTO or FALLBACK_COVER.
+ * @param {boolean} [defer]  Archive observer will assign src near the viewport.
  * @return {string} HTML string ready to drop into innerHTML.
  */
-function safeImg(src, alt, fb, extra) {
-  const fallback = fb || FALLBACK_COVER;
+function safeImg(src, alt, fb, defer = false) {
+  const fallback = fb === FALLBACK_PHOTO ? FALLBACK_PHOTO : FALLBACK_COVER;
   const safeAlt  = escapeHtml(alt);
   // Reject unsafe URL schemes (javascript: etc.) - falls back to placeholder
   const safeSrc  = safeUrl(src, fallback);
   // onerror disables itself first so a broken fallback can't loop forever
-  return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" ${extra || ''} onerror="this.onerror=null;this.src='${fallback}'" />`;
+  return `<img ${defer ? 'data-src' : 'src'}="${escapeHtml(safeSrc)}" alt="${safeAlt}" loading="lazy" data-fallback="${escapeHtml(fallback)}" onerror="this.onerror=null;this.src=this.dataset.fallback" />`;
 }
 
 /**
  * Allow-list URL validator for data-derived href/src values.
- * Permits http(s), mailto:, tel:, our own data:image fallbacks,
+ * Permits http(s), mailto:, tel: and
  * and site-relative paths (/x, ./x, #x). Anything else - notably
  * javascript: / vbscript: / arbitrary data: - is replaced by the
- * fallback so a bad cell in a data file can never execute script.
- * Defence-in-depth: data files are editor-controlled today, but
- * this keeps the renderer safe if that ever changes.
+ * trusted fallback. Use the raw result for DOM properties; escape it
+ * separately when interpolating it into a quoted HTML attribute.
  */
 function safeUrl(url, fallback) {
   const fb = (fallback !== undefined) ? fallback : '#';
   if (!url) return fb;
   const u = String(url).trim();
-  if (/^(https?:|mailto:|tel:|data:image\/)/i.test(u)) return u;
+  if (/[\\\u0000-\u001f]/.test(u)) return fb;
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(u)) return u;
   if (/^[/#.]/.test(u) && !/^\/\//.test(u)) return u;   // relative path / hash (not protocol-relative)
   return fb;
 }
@@ -117,9 +117,7 @@ function safely(label, fn) {
  * string placed into a template literal - both element text and
  * attribute values.
  *
- * Note: URLs are passed straight through elsewhere (we control them
- * in the data files); this is for human-typed text like titles,
- * names and bios.
+ * This also applies to validated URLs in HTML, not DOM properties.
  */
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -139,17 +137,24 @@ function initNav() {
   const nav    = document.querySelector('.nav');
   if (!toggle || !nav) return; // pages without nav (shouldn't happen)
 
-  // Tap the hamburger → reveal/hide the menu
-  toggle.addEventListener('click', () => {
-    nav.classList.toggle('open');
-    toggle.classList.toggle('open');
+  const setOpen = (open) => {
+    nav.classList.toggle('open', open);
+    toggle.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+  };
+  setOpen(false);
+  toggle.addEventListener('click', () => setOpen(!nav.classList.contains('open')));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && nav.classList.contains('open')) {
+      setOpen(false);
+      toggle.focus();
+    }
   });
 
   // Tap anywhere else → close the menu
   document.addEventListener('click', (e) => {
     if (!nav.contains(e.target) && !toggle.contains(e.target)) {
-      nav.classList.remove('open');
-      toggle.classList.remove('open');
+      setOpen(false);
     }
   });
 }
@@ -192,23 +197,17 @@ function editionIsLive(ed, now) {
   return !go || go <= (now || new Date());
 }
 
-/** Editions that are published right now. Falls back to the full
- *  list if every row is future-dated, so the hero is never empty. */
+/** Never substitute scheduled rows when no issue has been published. */
 function livePublishedEditions() {
   if (typeof editionsData === 'undefined' || !Array.isArray(editionsData)) return [];
   const now = new Date();
-  const live = editionsData.filter((ed) => editionIsLive(ed, now));
-  return live.length ? live : editionsData.slice();
+  return editionsData.filter((ed) => editionIsLive(ed, now));
 }
 
 /* ---------- Home: current edition + past editions grouped by year ---------- */
 function loadEditions() {
   // No-op when this page didn't load editions.js (about, contact, etc.).
   if (typeof editionsData === 'undefined') return;
-  if (!Array.isArray(editionsData) || !editionsData.length) {
-    console.warn('[loadEditions] editionsData is empty');
-    return;
-  }
 
   // Keep only editions that have reached their go-live date (the last
   // day of their cover month), then sort newest-first. Rows with a
@@ -232,6 +231,17 @@ function loadEditions() {
   // edition - the hero CTA button, the hero cover wrapper, and the
   // "From the Editor" section's Read button. All three need their href set.
   const heroLinks  = document.querySelectorAll('[data-current-link]');
+  if (!current) {
+    document.querySelector('.hero-cover')?.remove();
+    const label = document.querySelector('.hero-copy .eyebrow');
+    if (label) label.textContent = 'Monthly magazine';
+    if (heroVolume) heroVolume.textContent = 'No editions have been published yet.';
+    const filters = document.querySelector('.archive-filter-bar');
+    if (filters) filters.hidden = true;
+    const archive = document.getElementById('archive');
+    if (archive) archive.textContent = 'Published editions will appear here.';
+    return;
+  }
 
   // Build the hero subtitle: "Year 51, Issue 1 · Edition #609"
   const heroVolumeLabel = (ed) => {
@@ -246,10 +256,16 @@ function loadEditions() {
     // 404s - the hero should never show a raw broken-image icon.
     heroCover.onerror = () => { heroCover.onerror = null; heroCover.src = FALLBACK_COVER; };
     heroCover.src = safeUrl(current.cover, FALLBACK_COVER);
+    heroCover.alt = current.title + ' cover';
   }
   if (current && heroTitle)  heroTitle.textContent  = current.title;
   if (current && heroVolume) heroVolume.textContent = heroVolumeLabel(current);
-  if (current) heroLinks.forEach((el) => { el.href = safeUrl(current.link); });
+  heroLinks.forEach((el) => {
+    el.href = safeUrl(current.link);
+    const action = el.classList.contains('cover-frame') ? 'Open new edition' : 'Read this edition';
+    el.setAttribute('aria-label', action + ': ' + current.title);
+    el.hidden = false;
+  });
 
   const archive = document.getElementById('archive');
   if (!archive) return;
@@ -257,6 +273,14 @@ function loadEditions() {
   // window-resize listeners registered by the current render, so the
   // next render can detach them (see render() below).
   const _resizeHandlers = [];
+  // Native lazy loading can fetch multiple entire carousels on mobile.
+  const covers = 'IntersectionObserver' in window ? new IntersectionObserver((entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      target.src = target.dataset.src;
+    }
+  }, { rootMargin: '400px' }) : null;
 
   // Filter controls (optional - only present on index.html)
   const yearSel  = document.getElementById('editionYearFilter');
@@ -276,10 +300,11 @@ function loadEditions() {
   // card (cover, title, volume label, badge) opens the edition.
   // A subtle "Read >" indicator (not a button) signals interactivity without
   // duplicating the click target visually.
+  // The visible title, issue number and action supply the link name.
+  // The thumbnail repeats that text, so its alt is intentionally empty.
   const cardHTML = (ed) => `
-    <a class="edition-card" href="${safeUrl(ed.link)}" target="_blank" rel="noopener"
-       aria-label="Read ${escapeHtml(ed.title)}, ${escapeHtml(ed.volume || '')}${ed.editionNo ? ', edition #' + ed.editionNo : ''}">
-      <div class="cover">${safeImg(ed.cover, ed.title + ' cover', FALLBACK_COVER)}</div>
+    <a class="edition-card" href="${escapeHtml(safeUrl(ed.link))}" target="_blank" rel="noopener">
+      <div class="cover">${safeImg(ed.cover, '', FALLBACK_COVER, !!covers)}</div>
       <h4 class="title">${escapeHtml(ed.title)}</h4>
       <p class="date">${escapeHtml(ed.volume || '')}</p>
       ${ed.editionNo ? `<span class="edition-no">#${ed.editionNo}</span>` : ''}
@@ -367,7 +392,7 @@ function loadEditions() {
   const monthName = (m) => ['January','February','March','April','May','June',
     'July','August','September','October','November','December'][m - 1];
 
-  const render = () => {
+  const renderArchive = () => {
     // Detach window-resize listeners from the previous render so they
     // don't accumulate (and keep dead DOM alive) on every filter change.
     _resizeHandlers.forEach((h) => window.removeEventListener('resize', h));
@@ -405,6 +430,12 @@ function loadEditions() {
     else        summary = `${monthName(+m)} editions`;
 
     renderGrid(filtered, summary);
+  };
+
+  const render = () => {
+    covers?.disconnect();
+    renderArchive();
+    if (covers) archive.querySelectorAll('img[data-src]').forEach(img => covers.observe(img));
   };
 
   yearSel?.addEventListener('change', render);
@@ -489,12 +520,12 @@ function loadTrustees() {
         || social.facebook || social.twitter || social.linkedin;
       const actionsHTML = hasContact ? `
         <div class="trustee-actions">
-          ${t.phone    ? `<a href="tel:${t.phone}" title="Call ${escapeHtml(t.name)}"><i class="fas fa-phone"></i></a>` : ''}
-          ${t.whatsapp ? `<a href="https://wa.me/${t.whatsapp}" target="_blank" rel="noopener" title="WhatsApp"><i class="fab fa-whatsapp"></i></a>` : ''}
-          ${t.email    ? `<a href="mailto:${t.email}" title="Email"><i class="fas fa-envelope"></i></a>` : ''}
-          ${social.facebook ? `<a href="${safeUrl(social.facebook)}" target="_blank" rel="noopener" title="Facebook"><i class="fab fa-facebook-f"></i></a>` : ''}
-          ${social.twitter  ? `<a href="${safeUrl(social.twitter)}"  target="_blank" rel="noopener" title="Twitter"><i class="fab fa-twitter"></i></a>` : ''}
-          ${social.linkedin ? `<a href="${safeUrl(social.linkedin)}" target="_blank" rel="noopener" title="LinkedIn"><i class="fab fa-linkedin-in"></i></a>` : ''}
+          ${t.phone    ? `<a href="tel:${escapeHtml(t.phone)}" title="Call ${escapeHtml(t.name)}"><i class="fas fa-phone"></i></a>` : ''}
+          ${t.whatsapp ? `<a href="https://wa.me/${escapeHtml(t.whatsapp)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fab fa-whatsapp"></i></a>` : ''}
+          ${t.email    ? `<a href="mailto:${escapeHtml(t.email)}" title="Email"><i class="fas fa-envelope"></i></a>` : ''}
+          ${social.facebook ? `<a href="${escapeHtml(safeUrl(social.facebook))}" target="_blank" rel="noopener" title="Facebook"><i class="fab fa-facebook-f"></i></a>` : ''}
+          ${social.twitter  ? `<a href="${escapeHtml(safeUrl(social.twitter))}"  target="_blank" rel="noopener" title="Twitter"><i class="fab fa-twitter"></i></a>` : ''}
+          ${social.linkedin ? `<a href="${escapeHtml(safeUrl(social.linkedin))}" target="_blank" rel="noopener" title="LinkedIn"><i class="fab fa-linkedin-in"></i></a>` : ''}
         </div>
       ` : '';
 
@@ -561,8 +592,8 @@ function loadNetwork() {
         <span class="location"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(item.city)}, ${escapeHtml(item.state)}</span>
         <h3>${escapeHtml(item.contactPerson)}</h3>
         <div class="info"><i class="fas fa-home"></i> <span>${escapeHtml(item.address)}</span></div>
-        <div class="info"><i class="fas fa-phone"></i>    <a href="tel:${item.mobile}">${escapeHtml(item.mobile)}</a></div>
-        <div class="info"><i class="fab fa-whatsapp"></i> <a href="https://wa.me/${item.whatsapp}" target="_blank" rel="noopener">Chat on WhatsApp</a></div>
+        <div class="info"><i class="fas fa-phone"></i>    <a href="tel:${escapeHtml(item.mobile)}">${escapeHtml(item.mobile)}</a></div>
+        <div class="info"><i class="fab fa-whatsapp"></i> <a href="https://wa.me/${escapeHtml(item.whatsapp)}" target="_blank" rel="noopener">Chat on WhatsApp</a></div>
       `;
       directory.appendChild(card);
     });
@@ -665,10 +696,10 @@ function showSharePopover(anchorEl, data) {
   pop.className = 'share-popover';
   pop.id = 'sharePopover';
   pop.innerHTML = `
-    <a href="${links.whatsapp}" target="_blank" rel="noopener" class="share-opt"><i class="fab fa-whatsapp"></i> WhatsApp</a>
-    <a href="${links.facebook}" target="_blank" rel="noopener" class="share-opt"><i class="fab fa-facebook-f"></i> Facebook</a>
-    <a href="${links.twitter}"  target="_blank" rel="noopener" class="share-opt"><i class="fa-brands fa-x-twitter"></i> Twitter / X</a>
-    <a href="${links.email}"    class="share-opt"><i class="fas fa-envelope"></i> Email</a>
+    <a href="${escapeHtml(links.whatsapp)}" target="_blank" rel="noopener" class="share-opt"><i class="fab fa-whatsapp"></i> WhatsApp</a>
+    <a href="${escapeHtml(links.facebook)}" target="_blank" rel="noopener" class="share-opt"><i class="fab fa-facebook-f"></i> Facebook</a>
+    <a href="${escapeHtml(links.twitter)}"  target="_blank" rel="noopener" class="share-opt"><i class="fa-brands fa-x-twitter"></i> Twitter / X</a>
+    <a href="${escapeHtml(links.email)}"    class="share-opt"><i class="fas fa-envelope"></i> Email</a>
     <button type="button" class="share-opt" data-share-copy><i class="fas fa-link"></i> <span>Copy link</span></button>
   `;
   document.body.appendChild(pop);
@@ -796,7 +827,7 @@ function showLightbox(idx) {
   // Defensive: if the image URL 404s, swap to a placeholder so the
   // lightbox still renders something instead of a broken-image icon.
   img.onerror = () => { img.onerror = null; img.src = FALLBACK_PHOTO; };
-  img.src = item.src || FALLBACK_PHOTO;
+  img.src = safeUrl(item.src, FALLBACK_PHOTO);
   img.alt = item.caption || `Photo ${_galleryIndex + 1} of ${_galleryItems.length}`;
   counter.textContent = `${_galleryIndex + 1} / ${_galleryItems.length}`;
   caption.textContent = item.caption || '';
@@ -855,14 +886,14 @@ function openEventModal(ev) {
       </p>
       <div class="event-map">
         <iframe
-          src="${mapsEmbedFor(ev)}"
+          src="${escapeHtml(mapsEmbedFor(ev))}"
           loading="lazy"
           referrerpolicy="no-referrer-when-downgrade"
           title="Map showing ${escapeHtml(ev.venue || ev.city)}"
           allowfullscreen></iframe>
       </div>
       <div class="event-map-actions">
-        <a href="${mapsLinkFor(ev)}" target="_blank" rel="noopener" class="btn">
+        <a href="${escapeHtml(mapsLinkFor(ev))}" target="_blank" rel="noopener" class="btn">
           <i class="fas fa-diamond-turn-right"></i> Get directions
         </a>
       </div>
@@ -897,7 +928,7 @@ function openEventModal(ev) {
           ${ev.gujaratiDate ? `<span title="Vikram Samvat tithi"><i class="fas fa-moon"></i> ${escapeHtml(ev.gujaratiDate)}</span>` : ''}
           ${ev.time ? `<span><i class="fas fa-clock"></i> ${escapeHtml(ev.time)}</span>` : ''}
           <span><i class="fas fa-location-dot"></i>
-            <a href="${mapsLinkFor(ev)}" target="_blank" rel="noopener" class="event-map-link on-dark" title="Open in Google Maps">${escapeHtml(venueWithCity(ev.venue, ev.city))} <i class="fas fa-arrow-up-right-from-square"></i></a>
+            <a href="${escapeHtml(mapsLinkFor(ev))}" target="_blank" rel="noopener" class="event-map-link on-dark" title="Open in Google Maps">${escapeHtml(venueWithCity(ev.venue, ev.city))} <i class="fas fa-arrow-up-right-from-square"></i></a>
           </span>
         </div>
       </div>
@@ -915,7 +946,7 @@ function openEventModal(ev) {
 
     <div class="event-modal-cta">
       ${ev.link && ev.link !== '#' ? `
-        <a href="${safeUrl(ev.link)}" class="btn" target="_blank" rel="noopener">
+        <a href="${escapeHtml(safeUrl(ev.link))}" class="btn" target="_blank" rel="noopener">
           <i class="fas fa-${isPast ? 'images' : 'ticket'}"></i>
           ${isPast ? 'View full photo album' : 'Register / RSVP'}
         </a>` : ''}
@@ -1019,15 +1050,15 @@ function loadEvents() {
           ${e.gujaratiDate ? `<span title="Vikram Samvat tithi"><i class="fas fa-moon"></i> ${escapeHtml(e.gujaratiDate)}</span>` : ''}
           ${e.time   ? `<span><i class="fas fa-clock"></i> ${escapeHtml(e.time)}</span>` : ''}
           <span><i class="fas fa-location-dot"></i>
-            <a href="${mapsLinkFor(e)}" target="_blank" rel="noopener" class="event-map-link" title="Open in Google Maps">${escapeHtml(venueWithCity(e.venue, e.city))} <i class="fas fa-arrow-up-right-from-square"></i></a>
+            <a href="${escapeHtml(mapsLinkFor(e))}" target="_blank" rel="noopener" class="event-map-link" title="Open in Google Maps">${escapeHtml(venueWithCity(e.venue, e.city))} <i class="fas fa-arrow-up-right-from-square"></i></a>
           </span>
         </div>
         <p class="event-desc">${escapeHtml(e.description || '')}</p>
         <div class="event-actions">
-          <button type="button" class="btn" data-event-readmore="${idx}">
+          <button type="button" class="btn" data-event-readmore="${idx}" aria-label="Read more: ${escapeHtml(e.title)}">
             <i class="fas fa-arrow-right"></i> Read more
           </button>
-          <button type="button" class="btn btn-outline" data-event-share="${idx}">
+          <button type="button" class="btn btn-outline" data-event-share="${idx}" aria-label="Share: ${escapeHtml(e.title)}">
             <i class="fas fa-share-nodes"></i> Share
           </button>
         </div>
@@ -1323,10 +1354,10 @@ function loadNews() {
         </div>
         <p class="event-desc">${escapeHtml(n.summary || '')}</p>
         <div class="event-actions">
-          <button type="button" class="btn" data-news-readmore="${idx}">
+          <button type="button" class="btn" data-news-readmore="${idx}" aria-label="Read more: ${escapeHtml(n.title)}">
             <i class="fas fa-arrow-right"></i> Read more
           </button>
-          <button type="button" class="btn btn-outline" data-news-share="${idx}">
+          <button type="button" class="btn btn-outline" data-news-share="${idx}" aria-label="Share: ${escapeHtml(n.title)}">
             <i class="fas fa-share-nodes"></i> Share
           </button>
         </div>
@@ -1464,7 +1495,7 @@ function openNewsModal(n) {
 
     <div class="event-modal-cta">
       ${n.link && n.link !== '#' ? `
-        <a href="${safeUrl(n.link)}" class="btn" target="_blank" rel="noopener">
+        <a href="${escapeHtml(safeUrl(n.link))}" class="btn" target="_blank" rel="noopener">
           <i class="fas fa-arrow-up-right-from-square"></i> Open full story
         </a>` : ''}
       <button type="button" class="btn btn-outline" data-modal-share>
@@ -1566,7 +1597,7 @@ function loadMemorials() {
         ${(m.family || m.phone) ? `
           <div class="memorial-family">
             ${m.family ? `<span><i class="fas fa-users"></i> ${escapeHtml(m.family)}</span>` : ''}
-            ${m.phone  ? `<a href="tel:${m.phone}" class="ad-contact-btn"><i class="fas fa-phone"></i> Condolences</a>` : ''}
+            ${m.phone  ? `<a href="tel:${escapeHtml(m.phone)}" class="ad-contact-btn"><i class="fas fa-phone"></i> Condolences</a>` : ''}
           </div>` : ''}
       </div>
     </article>
@@ -1708,9 +1739,9 @@ function loadAds() {
     const c = a.contact || {};
     return `
       <div class="ad-contact">
-        ${c.phone    ? `<a href="tel:${c.phone}" class="ad-contact-btn"><i class="fas fa-phone"></i> Call</a>` : ''}
-        ${c.whatsapp ? `<a href="https://wa.me/${c.whatsapp}?text=${encodeURIComponent('Hi, I saw your ad "' + a.title + '" on Brahmakshatriya Hitechchhu.')}" target="_blank" rel="noopener" class="ad-contact-btn whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</a>` : ''}
-        ${c.email    ? `<a href="mailto:${c.email}?subject=${encodeURIComponent('Enquiry about: ' + a.title)}" class="ad-contact-btn"><i class="fas fa-envelope"></i> Email</a>` : ''}
+        ${c.phone    ? `<a href="tel:${escapeHtml(c.phone)}" class="ad-contact-btn"><i class="fas fa-phone"></i> Call</a>` : ''}
+        ${c.whatsapp ? `<a href="https://wa.me/${escapeHtml(c.whatsapp)}?text=${encodeURIComponent('Hi, I saw your ad "' + a.title + '" on Brahmakshatriya Hitechchhu.')}" target="_blank" rel="noopener" class="ad-contact-btn whatsapp"><i class="fab fa-whatsapp"></i> WhatsApp</a>` : ''}
+        ${c.email    ? `<a href="mailto:${escapeHtml(c.email)}?subject=${encodeURIComponent('Enquiry about: ' + a.title)}" class="ad-contact-btn"><i class="fas fa-envelope"></i> Email</a>` : ''}
       </div>
     `;
   }
@@ -1977,7 +2008,7 @@ function injectNetworkStructuredData() {
    -------------------------------------------------------------
    Auto-computes the dynamic stats so they never go stale:
      • Years of publishing  =  current year − founded year
-     • Editions published   =  count of rows in editionsData
+     • Editions published   =  highest published issue number, or live row count
    The founded year is read from the section's data-founded
    attribute so editors can change it in one place (the HTML).
    The "Community members" tile is plain HTML - edit the number
@@ -1994,7 +2025,7 @@ function loadStats() {
   const yearsEl = section.querySelector('[data-stat="years"]');
   if (yearsEl) yearsEl.innerHTML = years + '<span class="stat-plus">+</span>';
 
-  // Editions published - use the HIGHEST editionNo across all rows
+  // Editions published - use the HIGHEST editionNo across live rows
   // (since edition numbers are continuous across the entire history).
   // Falls back to the row count if no editionNo is set anywhere.
   const editionsEl = section.querySelector('[data-stat="editions"]');
@@ -2006,7 +2037,7 @@ function loadStats() {
       .map((e) => Number(e.editionNo))
       .filter((n) => Number.isFinite(n));
     const total = numbered.length ? Math.max(...numbered) : live.length;
-    editionsEl.innerHTML = total + '<span class="stat-plus">+</span>';
+    editionsEl.innerHTML = total ? total + '<span class="stat-plus">+</span>' : '0';
   }
 }
 
