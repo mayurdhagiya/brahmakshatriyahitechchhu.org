@@ -12,11 +12,12 @@
   <title>Brahmakshatriya Hitechchhu - Monthly Community Magazine of the Brahmakshatriya Trust</title>
   <meta name="description" content="Brahmakshatriya Hitechchhu is the monthly publication of the Brahmakshatriya Hitechchhu Trust, serving the Brahmakshatriya community since 1976. Read the latest edition, browse decades of archives and connect with the community." />
   <meta name="keywords" content="Brahmakshatriya Hitechchhu, Brahmakshatriya community, Brahmkshatriya magazine, Hitechchhu monthly, Gujarati community magazine, Brahmakshatriya Trust, Ahmedabad community" />
-  <!-- Client-side redirect manager (loads first, before paint) -->
-  <script src="js/redirects.js?v=2026-12-31-02"></script>
-  <script src="js/parse-data.js?v=2026-12-31-02" defer></script>
-  <script src="js/data/editions.js?v=2026-12-31-02" defer></script>
-  <script src="js/app.js?v=2026-12-31-02" defer></script>
+  <!-- Start cover selection downloads before the blocking redirect check.
+       Defer preserves execution order and the scheduled publication rules. -->
+  <script src="js/parse-data.js?v=2026-12-31-03" defer fetchpriority="high"></script>
+  <script src="js/data/editions.js?v=2026-12-31-03" defer fetchpriority="high"></script>
+  <script src="js/app.js?v=2026-12-31-03" defer fetchpriority="high"></script>
+  <script src="js/redirects.js?v=2026-12-31-03"></script>
 
   <link rel="canonical" href="https://brahmakshatriyahitechchhu.org/" />
 
@@ -55,18 +56,41 @@
   <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
   <link rel="dns-prefetch" href="https://www.google.com" />
   <!-- Render with system fonts first; external font and icon CSS must not delay the cover. -->
-  <link rel="stylesheet" media="print" onload="this.onload=null;this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600&family=Playfair+Display:wght@500;600;700&display=optional" />
-  <link rel="stylesheet" media="print" onload="this.onload=null;this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" media="print" data-late-font href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600&family=Playfair+Display:wght@500;600;700&display=optional" />
+  <link rel="stylesheet" media="print" data-late-font href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="css/style.css?v=2026-12-31-03" />
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=2026-12-31-02" />
+  <script>
+    // Give the hero priority, but don't wait indefinitely for other resources.
+    function afterHero(callback) {
+      function run() {
+        clearTimeout(deadline);
+        window.removeEventListener('load', run);
+        callback();
+      }
+      const deadline = setTimeout(run, 2500);
+      window.addEventListener('load', run);
+    }
+    afterHero(() => {
+      document.querySelectorAll('link[data-late-font]').forEach(link => { link.media = 'all'; });
+    });
+  </script>
 
   <!-- ===== Analytics: GA4 ===== -->
-  <script async fetchpriority="low" src="https://www.googletagmanager.com/gtag/js?id=G-P3QXRQTHMW"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){ dataLayer.push(arguments); }
     gtag('js', new Date());
     gtag('config', 'G-P3QXRQTHMW');
+
+    // Queue events immediately, but let the cover use the connection first.
+    afterHero(() => {
+      const tag = document.createElement('script');
+      tag.async = true;
+      tag.fetchPriority = 'low';
+      tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-P3QXRQTHMW';
+      document.head.appendChild(tag);
+    });
   </script>
 
   <!-- ===== Analytics: Microsoft Clarity ===== -->
@@ -199,7 +223,7 @@
           <a class="cover-frame" hidden data-current-link target="_blank" rel="noopener"
              aria-label="Open the new current edition">
             <div class="cover-image">
-              <img data-current-cover fetchpriority="high" alt="Current edition cover" />
+              <img data-current-cover fetchpriority="high" loading="eager" width="371" height="480" alt="Current edition cover" />
             </div>
             <span class="badge">NEW</span>
           </a>

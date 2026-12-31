@@ -314,6 +314,13 @@ preserved. A typo in the map can never break the page (wrapped in
 - https://analytics.google.com/
 - https://clarity.microsoft.com/
 
+The homepage queues GA4 events immediately and starts downloading the tag
+on window load or after 2.5 seconds, whichever comes first. Very short
+visits may end before the tag loads. If both analytics services report
+`ERR_CONNECTION_REFUSED`, check whether DNS resolves `www.clarity.ms` or
+`www.google-analytics.com` to `0.0.0.0` or `::`. A filtering resolver can
+block trackers even in a browser without extensions.
+
 **Structured data (JSON-LD)** is emitted on every page:
 
 - Static JSON-LD on every page: Organization (NGO), WebSite, Periodical,
@@ -362,7 +369,17 @@ Open `js/data/editions.js`. Add one row to the bottom of the table
 ```
 
 Anchor: May 2026 = Year 51, Issue 1, Edition #609. Each new month adds
-1 to `editionNo`. Save, run `./bump-version.sh`, push.
+1 to `editionNo`. For a smaller homepage image, create a separate WebP
+thumbnail with `cwebp` (example from the repository root):
+
+```sh
+cwebp -q 80 -m 6 -sharp_yuv -metadata none editions/Sep-2026/files/thumb/1.png -o editions/Sep-2026/files/thumb/cover.webp
+```
+
+Replace `Sep-2026` with the new folder. Check readability and size, then
+use the smaller file in the row's `cover` column. Keep the original PNG
+for the reader. Include the thumbnail when publishing, and run
+`./bump-version.sh` with a fresh version before pushing.
 
 ### Add a memorial tribute
 
